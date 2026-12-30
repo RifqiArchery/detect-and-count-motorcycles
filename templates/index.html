@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Penghitung Motor</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#131517; --surface:#1c1f22; --raise:#282c30; --line:#363b40;
+  --ink:#f1f2ef; --ink2:#a9afb3; --in:#3987e5; --out:#d95926; --mark:#f5c83c;
+  --font:Bahnschrift,"DIN Alternate","Roboto Condensed","Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--font)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--mark);outline-offset:2px}
+[hidden]{display:none!important}
+
+.app{display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:20px;max-width:1720px;margin:auto;padding:18px 20px 28px}
+header{grid-column:1/-1;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+h1{font-size:25px;font-weight:600;margin:0}
+h2{font-size:16px;font-weight:600;margin:0}
+.status{color:var(--ink2);display:flex;align-items:center;gap:8px}
+.status i{width:9px;height:9px;border-radius:50%;background:var(--ink2)}
+.status[data-s=running] i{background:#0aac23}
+.status[data-s=loading] i,.status[data-s=waiting] i{background:var(--mark)}
+.status[data-s=error] i{background:#eb6263}
+.meta{margin-left:auto;color:var(--ink2);font-variant-numeric:tabular-nums}
+
+.left{display:grid;gap:14px;align-content:start;min-width:0}
+.view{position:relative;background:#0a0b0c;border-radius:8px;overflow:hidden;aspect-ratio:16/9;max-height:calc(100vh - 240px);margin:0 auto;width:100%}
+.view img,.view svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.view svg{touch-action:none}
+.empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--ink2);padding:24px}
+.empty b{display:block;color:var(--ink);font-size:20px;font-weight:600;margin-bottom:4px}
+.handle{cursor:grab}.handle:active{cursor:grabbing}
+
+.panel{background:var(--surface);border-radius:8px;padding:14px 16px}
+.controls{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:end}
+.field{display:grid;gap:4px}
+.field>span,.field>label{color:var(--ink2);font-size:13px}
+.field.grow{flex:1 1 210px;min-width:0}
+input[type=text],input[type=number],select{background:var(--raise);border:1px solid var(--line);border-radius:6px;height:38px;padding:0 10px;width:100%}
+input[type=range]{accent-color:var(--mark);width:130px;height:38px;margin:0}
+.seg{display:flex;background:var(--raise);border:1px solid var(--line);border-radius:6px;height:38px;padding:3px}
+.seg label{cursor:pointer}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:flex;align-items:center;height:100%;padding:0 12px;border-radius:4px;color:var(--ink2)}
+.seg input:checked+span{background:var(--ink);color:#16181a}
+.seg input:focus-visible+span{outline:2px solid var(--mark);outline-offset:2px}
+.btn{height:38px;padding:0 15px;border-radius:6px;border:1px solid var(--line);background:var(--raise);cursor:pointer;white-space:nowrap;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
+.btn:hover{background:#33383d}
+.btn.go{background:var(--mark);border-color:var(--mark);color:#1a1705;font-weight:600;padding:0 24px}
+.btn.go:hover{background:#ffd95c}
+.btn:disabled{opacity:.5;cursor:default}
+.note{flex-basis:100%;margin:0;color:var(--ink2)}
+.note.warn{color:var(--ink);border-left:3px solid var(--mark);padding-left:10px}
+.note.err{color:var(--ink);border-left:3px solid #eb6263;padding-left:10px}
+
+aside{display:grid;gap:14px;align-content:start;min-width:0}
+.signs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sign{background:var(--c);border-radius:12px;padding:5px;color:#fff}
+.sign>div{border:2px solid #fff;border-radius:8px;padding:10px 12px 8px;height:100%}
+.sign .top{display:flex;justify-content:space-between;align-items:center;font-size:19px;font-weight:600}
+.sign svg{width:30px;height:30px;transition:transform .25s}
+.sign output{display:block;font-size:clamp(56px,6vw,84px);line-height:1;font-weight:600;margin-top:6px}
+.sign output.small{font-size:50px;line-height:1.5}
+.sign.bump output{animation:bump .35s ease-out}
+@keyframes bump{40%{transform:translateY(-6px)}}
+.inside{display:flex;justify-content:space-between;align-items:baseline}
+.inside b{font-size:30px;font-weight:600;line-height:1}
+.inside small{color:var(--ink2);font-size:13px;display:block}
+
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.legend{display:flex;gap:14px;color:var(--ink2);font-size:13px}
+.key{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c)}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:150px;overflow:visible}
+.chart text{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--raise);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px;white-space:nowrap}
+.none{color:var(--ink2);margin:0}
+details{margin-top:8px;font-size:13px;color:var(--ink2)}
+summary{cursor:pointer}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:4px 0;border-top:1px solid var(--line);font-weight:400}
+th:first-child,td:first-child{text-align:left}
+
+.log{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto}
+.log li{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.log li:first-child{border-top:0}
+.log img{width:48px;height:48px;border-radius:5px;object-fit:cover;background:var(--raise);display:block}
+.log small{display:block;color:var(--ink2);font-size:13px}
+.log time{font-variant-numeric:tabular-nums;color:var(--ink2)}
+.acts{display:flex;gap:8px}
+.acts .btn{height:32px;padding:0 11px;font-size:14px}
+
+@media (max-width:1080px){.app{grid-template-columns:minmax(0,1fr);padding:14px}.view{max-height:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Penghitung Motor</h1>
+    <div class="status" id="status" role="status"><i></i><span>Belum berjalan</span></div>
+    <div class="meta" id="meta"></div>
+  </header>
+
+  <main class="left">
+    <div class="view" id="view">
+      <img id="video" alt="Tayangan kamera dengan motor yang terlacak" hidden>
+      <div class="empty" id="empty"><div><b>Belum ada tayangan</b>Pilih sumber video di bawah, lalu tekan Mulai.</div></div>
+      <svg id="overlay" hidden></svg>
+    </div>
+
+    <form class="panel controls" id="form">
+      <div class="field"><span>Sumber</span>
+        <div class="seg" role="radiogroup" aria-label="Sumber">
+          <label><input type="radio" name="kind" value="camera" checked><span>Kamera</span></label>
+          <label><input type="radio" name="kind" value="file"><span>File video</span></label>
+          <label><input type="radio" name="kind" value="url"><span>Alamat</span></label>
+        </div>
+      </div>
+      <div class="field" data-kind="camera"><label for="cam">Nomor kamera</label><input id="cam" type="number" min="0" max="20" value="0" style="width:100px"></div>
+      <div class="field" data-kind="file" hidden><span>Video</span><button type="button" class="btn" id="pick">Pilih file</button><input id="file" type="file" accept="video/*,.mkv" hidden></div>
+      <div class="field grow" data-kind="url" hidden><label for="url">RTSP, HTTP, atau path file</label><input id="url" type="text" placeholder="rtsp://192.168.1.10/stream1"></div>
+      <div class="field"><label for="model">Model</label>
+        <select id="model">{% for m in models %}<option{% if m == selected %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="conf">Keyakinan minimum <b id="confv"></b></label><input id="conf" type="range" min="0.15" max="0.9" step="0.05"></div>
+      <button type="button" class="btn" id="flip">Tukar arah</button>
+      <button class="btn go" id="go">Mulai</button>
+      <p class="note err" id="err" role="alert" hidden></p>
+      <p class="note warn" id="warn" hidden></p>
+      <p class="note" id="hint" hidden>Tarik kedua ujung garis di video sampai memotong jalur motor. Panah biru menunjukkan arah masuk.</p>
+    </form>
+  </main>
+
+  <aside>
+    <div class="signs">
+      <div class="sign" id="s-masuk" style="--c:var(--in)"><div><div class="top">Masuk<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4"><path d="M12 21V4M4.5 11.5 12 4l7.5 7.5"/></svg></div><output>0</output></div></div>
+      <div class="sign" id="s-keluar" style="--c:var(--out)"><div><div class="top">Keluar<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4"><path d="M12 21V4M4.5 11.5 12 4l7.5 7.5"/></svg></div><output>0</output></div></div>
+    </div>
+    <div class="panel inside"><span>Masih di dalam<small>masuk dikurangi keluar</small></span><b id="inside">0</b></div>
+
+    <section class="panel">
+      <div class="head"><h2 id="ctitle">Motor per menit</h2>
+        <div class="legend"><span><i class="key" style="--c:var(--in)"></i>Masuk</span><span><i class="key" style="--c:var(--out)"></i>Keluar</span></div></div>
+      <p class="none" id="cnone">Grafik muncul setelah ada motor yang melintas.</p>
+      <div class="chart" id="chart" hidden><svg id="csvg" role="img" aria-label="Jumlah motor masuk dan keluar per waktu"></svg><div class="tip" id="tip" hidden></div></div>
+      <details id="ctable" hidden><summary>Lihat sebagai tabel</summary><table><thead><tr><th>Waktu</th><th>Masuk</th><th>Keluar</th></tr></thead><tbody></tbody></table></details>
+    </section>
+
+    <section class="panel">
+      <div class="head"><h2>Lintasan terakhir</h2>
+        <div class="acts"><a class="btn" href="/export.csv">Unduh CSV</a><button class="btn" id="reset">Mulai dari 0</button></div></div>
+      <p class="none" id="lnone">Belum ada motor yang melewati garis.</p>
+      <ol class="log" id="log"></ol>
+    </section>
+  </aside>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const STATUS = {idle:'Belum berjalan', running:'Menghitung', done:'Video selesai', error:'Berhenti karena masalah'};
+let st = null, line = null, drag = null, file = null, uploaded = null, chartKey = '', logKey = '', busy = false, confTouched = 0;
+
+const post = async (url, body = {}) => {
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Permintaan gagal.');
+  return j;
+};
+const showErr = m => { $('err').textContent = m || ''; $('err').hidden = !m; };
+const kind = () => document.querySelector('[name=kind]:checked').value;
+const active = () => st && ['running','loading','waiting'].includes(st.status);
+
+document.querySelectorAll('[name=kind]').forEach(r => r.onchange = () =>
+  document.querySelectorAll('[data-kind]').forEach(f => f.hidden = f.dataset.kind !== kind()));
+$('pick').onclick = () => $('file').click();
+$('file').onchange = e => {
+  file = e.target.files[0] || null; uploaded = null;
+  $('pick').textContent = file ? (file.name.length > 28 ? file.name.slice(0,25) + '…' : file.name) : 'Pilih file';
+};
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  busy = true; $('go').disabled = true; showErr();
+  try {
+    if (active()) await post('/api/stop');
+    else {
+      let value = kind() === 'camera' ? $('cam').value : kind() === 'url' ? $('url').value : '';
+      if (kind() === 'file') {
+        if (!file) throw new Error('Pilih file video dulu.');
+        if (!uploaded) {
+          $('go').textContent = 'Menyalin video';
+          const fd = new FormData(); fd.append('video', file);
+          const r = await fetch('/api/upload', {method:'POST', body:fd}), j = await r.json();
+          if (!r.ok) throw new Error(j.error);
+          uploaded = j.name;
+        }
+        value = uploaded;
+      }
+      await post('/api/start', {kind:kind(), value, model:$('model').value});
+    }
+  } catch (x) { showErr(x.message); }
+  busy = false; $('go').disabled = false; await poll();
+};
+$('flip').onclick = () => post('/api/config', {flip: !st.flip}).then(poll);
+$('conf').oninput = () => { confTouched = Date.now(); $('confv').textContent = Math.round($('conf').value*100) + '%'; };
+$('conf').onchange = () => post('/api/config', {conf:+$('conf').value});
+$('reset').onclick = async () => {
+  const b = $('reset');
+  if (b.dataset.sure) { delete b.dataset.sure; b.textContent = 'Mulai dari 0'; await post('/api/reset'); return poll(); }
+  b.dataset.sure = 1; b.textContent = 'Yakin? Klik lagi';
+  setTimeout(() => { delete b.dataset.sure; b.textContent = 'Mulai dari 0'; }, 3000);
+};
+
+const el = (tag, attrs, parent) => {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  parent && parent.append(n);
+  return n;
+};
+
+function drawLine() {
+  const svg = $('overlay'), [w,h] = st.size;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  const [x1,y1,x2,y2] = [line[0]*w, line[1]*h, line[2]*w, line[3]*h];
+  const len = Math.hypot(x2-x1, y2-y1) || 1, u = w/1000, s = st.flip ? -1 : 1;
+  const nx = -(y2-y1)/len*s, ny = (x2-x1)/len*s, mx = (x1+x2)/2, my = (y1+y2)/2;
+  svg.replaceChildren();
+  el('line', {x1,y1,x2,y2,stroke:'#000','stroke-opacity':.45,'stroke-width':9*u}, svg);
+  el('line', {x1,y1,x2,y2,stroke:'#fff','stroke-width':5*u,'stroke-dasharray':`${26*u} ${14*u}`}, svg);
+  for (const [dir,c,off] of [[1,'#3987e5',-34],[-1,'#d95926',34]]) {
+    const dx = nx*dir, dy = ny*dir, px = mx + (x2-x1)/len*off*u, py = my + (y2-y1)/len*off*u;
+    const tip = [px+dx*58*u, py+dy*58*u], b = [px+dx*30*u, py+dy*30*u];
+    const g = el('g', {stroke:'#fff','stroke-width':2*u,'stroke-linejoin':'round',fill:c}, svg);
+    const p = (ax,ay,k) => `${ax-dy*k*u},${ay+dx*k*u}`;
+    el('polygon', {points:[p(px+dx*8*u,py+dy*8*u,6),p(...b,6),p(...b,17),tip.join(),p(...b,-17),p(...b,-6),p(px+dx*8*u,py+dy*8*u,-6)].join(' ')}, g);
+  }
+  [[x1,y1],[x2,y2]].forEach(([cx,cy],i) => {
+    const g = el('g', {class:'handle'}, svg);
+    el('circle', {cx,cy,r:26*u,fill:'transparent'}, g);
+    el('circle', {cx,cy,r:10*u,fill:'#f5c83c',stroke:'#16181a','stroke-width':3*u}, g);
+    g.onpointerdown = e => { drag = i; svg.setPointerCapture(e.pointerId); e.preventDefault(); };
+  });
+  const deg = Math.atan2(nx, -ny) * 180 / Math.PI;
+  $('s-masuk').querySelector('svg').style.transform = `rotate(${deg}deg)`;
+  $('s-keluar').querySelector('svg').style.transform = `rotate(${deg+180}deg)`;
+}
+$('overlay').onpointermove = e => {
+  if (drag === null) return;
+  const r = $('overlay').getBoundingClientRect(), c = v => Math.min(1, Math.max(0, v));
+  line[drag*2] = c((e.clientX-r.left)/r.width); line[drag*2+1] = c((e.clientY-r.top)/r.height);
+  drawLine();
+};
+$('overlay').onpointerup = $('overlay').onpointercancel = async () => {
+  if (drag === null) return;
+  await post('/api/config', {line}); drag = null;
+};
+
+const clock = (ts, sec) => new Date(ts*1000).toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit', ...(sec && {second:'2-digit'})}).replaceAll('.', ':');
+const binName = (ts, step) => step >= 86400 ? new Date(ts*1000).toLocaleDateString('id-ID', {day:'numeric', month:'short'}) : clock(ts);
+const STEP = {60:'menit', 300:'5 menit', 900:'15 menit', 3600:'jam', 10800:'3 jam', 86400:'hari', 604800:'minggu'};
+
+function drawChart({step, rows}) {
+  const key = JSON.stringify(rows) + $('chart').clientWidth;
+  $('cnone').hidden = rows.length > 0; $('chart').hidden = $('ctable').hidden = !rows.length;
+  $('ctitle').textContent = 'Motor per ' + STEP[step];
+  if (!rows.length || key === chartKey) return;
+  const svg = $('csvg'), W = $('chart').clientWidth, H = 150, L = 26, B = 22, T = 8, ph = H-B-T;
+  chartKey = JSON.stringify(rows) + W;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren(); $('tip').hidden = true;
+  const peak = Math.max(...rows.map(r => Math.max(r.masuk, r.keluar)));
+  const unit = [1,2,5,10,20,50,100,200,500,1000,2000,5000].find(s => peak/s <= 4) || 10000, max = Math.ceil(peak/unit)*unit;
+  for (let v = 0; v <= max; v += unit) {
+    const y = T + ph - v/max*ph;
+    el('line', {x1:L, x2:W, y1:y, y2:y, stroke:'#363b40'}, svg);
+    el('text', {x:L-7, y:y+4, 'text-anchor':'end'}, svg).textContent = v;
+  }
+  const band = (W-L)/rows.length, bw = Math.min(24, Math.max(3, band*.36)), every = Math.ceil(rows.length*44/(W-L));
+  rows.forEach((r,i) => {
+    const mid = L + band*(i+.5);
+    [['masuk','#3987e5',mid-1-bw],['keluar','#d95926',mid+1]].forEach(([k,c,x]) => {
+      if (!r[k]) return;
+      const bh = r[k]/max*ph, q = Math.min(4, bw/2, bh), y = T+ph-bh;
+      el('path', {fill:c, d:`M${x} ${T+ph}V${y+q}Q${x} ${y} ${x+q} ${y}H${x+bw-q}Q${x+bw} ${y} ${x+bw} ${y+q}V${T+ph}Z`}, svg);
+    });
+    if (i % every === 0) el('text', {x:mid, y:H-4, 'text-anchor':'middle'}, svg).textContent = binName(r.ts, step);
+    const hit = el('rect', {x:L+band*i, y:0, width:band, height:H, fill:'#fff', 'fill-opacity':0}, svg);
+    hit.onpointerenter = () => {
+      hit.setAttribute('fill-opacity', .06);
+      const t = $('tip'); t.textContent = `${binName(r.ts, step)}  masuk ${r.masuk}, keluar ${r.keluar}`; t.hidden = false;
+      t.style.left = Math.min(Math.max(0, mid - t.offsetWidth/2), W - t.offsetWidth) + 'px';
+    };
+    hit.onpointerleave = () => { hit.setAttribute('fill-opacity', 0); $('tip').hidden = true; };
+  });
+  $('ctable').querySelector('tbody').replaceChildren(...rows.map(r => {
+    const tr = document.createElement('tr');
+    [binName(r.ts, step), r.masuk, r.keluar].forEach(v => tr.append(Object.assign(document.createElement('td'), {textContent:v})));
+    return tr;
+  }));
+}
+
+function drawLog(events) {
+  const key = events.map(e => e.id).join();
+  $('lnone').hidden = events.length > 0;
+  if (key === logKey) return;
+  logKey = key;
+  $('log').replaceChildren(...events.map(e => {
+    const li = document.createElement('li');
+    li.innerHTML = `<img alt="" src="/thumb/${e.id}"><div><i class="key"></i><span></span><small></small></div><time>${clock(e.ts, true)}</time>`;
+    li.querySelector('.key').style.setProperty('--c', e.direction === 'masuk' ? 'var(--in)' : 'var(--out)');
+    li.querySelector('span').textContent = e.direction === 'masuk' ? 'Masuk' : 'Keluar';
+    li.querySelector('small').textContent = `${e.label} #${e.track}, ${Math.round(e.conf*100)}%`;
+    return li;
+  }));
+}
+
+function setCount(k, v) {
+  const s = $('s-'+k), o = s.querySelector('output');
+  if (o.textContent === String(v)) return;
+  if (v > +o.textContent) { s.classList.remove('bump'); void s.offsetWidth; s.classList.add('bump'); }
+  o.textContent = v; o.classList.toggle('small', v > 999);
+}
+
+function render() {
+  const s = st, on = active();
+  $('status').dataset.s = s.status;
+  $('status').lastElementChild.textContent = s.status === 'error' ? STATUS.error : s.message || STATUS[s.status];
+  $('meta').textContent = s.status === 'running' ? `${s.visible} terlihat, ${s.fps.toFixed(0)} FPS` : '';
+  if (!busy) { $('go').textContent = on ? 'Berhenti' : 'Mulai'; $('model').disabled = on; }
+  if (s.status === 'error') showErr(s.message);
+  const has = !!s.size;
+  $('empty').hidden = has; $('overlay').toggleAttribute('hidden', !has); $('hint').hidden = !has;
+  if (has) {
+    if ($('video').hidden) { $('video').src = '/stream'; $('video').hidden = false; }
+    const [w,h] = s.size;
+    $('view').style.aspectRatio = `${w}/${h}`;
+    $('view').style.width = `min(100%, calc((100vh - 240px) * ${w/h}))`;
+    if (drag === null) { line = [...s.line]; drawLine(); }
+  }
+  $('warn').hidden = s.is_motor;
+  $('warn').textContent = s.is_motor ? '' : `Model ini mengenali ${s.labels.join(' dan ')}, bukan motor. Yang terhitung adalah kepala pengendara, jadi motor yang berboncengan terhitung lebih dari satu.`;
+  if (Date.now() - confTouched > 1500) { $('conf').value = s.conf; $('confv').textContent = Math.round(s.conf*100) + '%'; }
+  setCount('masuk', s.masuk); setCount('keluar', s.keluar);
+  $('inside').textContent = s.masuk - s.keluar;
+  drawChart(s.bins); drawLog(s.events);
+}
+async function poll() {
+  try { st = await (await fetch('/api/state')).json(); }
+  catch { $('status').dataset.s = 'error'; $('status').lastElementChild.textContent = 'Aplikasi tidak merespons'; return; }
+  render();
+}
+(async function loop() { await poll(); setTimeout(loop, 500); })();
+addEventListener('resize', () => st && render());
+</script>
+</body>
+</html>
